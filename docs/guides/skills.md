@@ -43,7 +43,7 @@ or the same through `/plugin` in Claude Code.
 
 ## From the panel
 
-In **Active modes**, `+ add` lists the style modes that are off. A click turns one on, as typing `/<name>` would. `✕` next to an active mode puts its stop phrase in the prompt.
+In **Active modes**, `+ add` lists the style modes that are off. A click turns one on, as typing `/<name>` would. `✕` next to an active mode puts its stop phrase in the prompt. A mode your own hook turns on (by injecting the skill's rules) is listed as well.
 
 `other…` takes any skill name:
 

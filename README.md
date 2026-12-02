@@ -158,6 +158,8 @@ Shows which style modes are on, so you never wonder why Claude is answering in a
 - the mode skills `i-have-adhd`, `caveman` (with `ultracave`/`megacave`) and `ponytail` (with its level), turned on with `/skill` or in words ("adhd mode on", "caveman mode off");
 - `ultracode`, when the last prompt contains it.
 
+A mode turned on by a hook of yours (a SessionStart or UserPromptSubmit hook that injects the skill's rules) is listed too: the panel reads the hook output the session's transcript keeps, at the start and after each turn.
+
 `✕` next to a skill puts the phrase that turns it off into the prompt. A skill named `panic`, run without arguments, clears the list.
 
 `+ add` lists the mode skills that are off (`i-have-adhd`, `caveman`, `ponytail`): a click turns one on as `/<name>` would (the prompt is filled instead when the skill is not installed). `other…` takes any skill name: an installed skill runs and joins the list; a missing one is installed only after you press `Install`, by Claude, who shows you the source and commit first. See [docs/guides/skills.md](docs/guides/skills.md).

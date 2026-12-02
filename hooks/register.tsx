@@ -106,6 +106,73 @@ async function applyMode($: EngineInterface, skill: string, args: string) {
   })
 }
 
+// Modes a hook of yours turned on (a SessionStart or UserPromptSubmit hook that injects the skill's
+// rules) are listed too: read from the hook output the transcript keeps. A skill's rules start with
+// its title ("# caveman"); a hook line naming the skill as turned off ("deactivated", "off") drops it
+let HOOK_SCAN = { path: '', lines: 0 }
+async function transcriptPath($: EngineInterface) {
+  const id = await $.session.id()
+  if (HOOK_SCAN.path.endsWith(`/${id}.jsonl`)) {
+    return HOOK_SCAN.path
+  }
+  const base = `${((await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${await home($)}/.claude`).replace(/\\/g, '/')}/projects`
+  if (!(await $.fs.exists(base))) {
+    return ''
+  }
+  for (const d of await $.fs.list(base)) {
+    const p = `${base}/${d.name}/${id}.jsonl`
+    if (await $.fs.exists(p)) {
+      return p
+    }
+  }
+  return ''
+}
+
+async function scanHookModes($: EngineInterface) {
+  const p = await transcriptPath($)
+  if (p === '') {
+    return
+  }
+  if (p !== HOOK_SCAN.path) {
+    HOOK_SCAN = { path: p, lines: 0 }
+  }
+  const rows = ((await readText($, p)) ?? '').split('\n')
+  const fresh = rows.slice(HOOK_SCAN.lines, -1) // the last row may still be being written
+  HOOK_SCAN.lines = Math.max(HOOK_SCAN.lines, rows.length - 1)
+  const labels = [...new Set(Object.values(MODE_SKILLS).map(s => s.label))]
+  const state = new Map<string, boolean>()
+  for (const row of fresh) {
+    if (!row.includes('"hook_')) {
+      continue
+    }
+    let a: { type?: string; content?: unknown } | undefined
+    try {
+      a = (JSON.parse(row) as { attachment?: { type?: string; content?: unknown } }).attachment
+    } catch {
+      continue
+    }
+    if (a === undefined || a.type?.startsWith('hook_') !== true) {
+      continue
+    }
+    const text = Array.isArray(a.content) ? a.content.join('\n') : typeof a.content === 'string' ? a.content : ''
+    for (const l of labels) {
+      if (new RegExp(`^#\\s+${l}\\b`, 'mi').test(text)) {
+        state.set(l, true)
+      } else if (new RegExp(`\\b${l}\\b[^\\n]{0,40}\\b(?:disattivat\\w*|deactivated|turned off|off)\\b`, 'i').test(text)) {
+        state.set(l, false)
+      }
+    }
+  }
+  if (state.size === 0) {
+    return
+  }
+  await update($, modes, ms => {
+    const kept = ms.filter(m => state.get(modeName(m)) !== false)
+    const on = [...state].filter(([l, v]) => v && !kept.some(m => modeName(m) === l)).map(([l]) => l)
+    return [...kept, ...on]
+  })
+}
+
 async function toggleSection($: EngineInterface, id: string) {
   const cur = await read($, collapsed)
   const next = cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]
@@ -3850,6 +3917,8 @@ async function restoreSaved($: EngineInterface) {
   const savedDensity = (await $.store.get('density')) as Density | undefined
   await update($, densityA, () => (savedDensity !== undefined && DENSITIES.includes(savedDensity) ? savedDensity : 'normal'))
   await restoreAuto($)
+  // the hooks' output reaches the transcript just after the start
+  $.clock.after(2000, () => void scanHookModes($).catch(() => undefined))
   if ((await read($, agentsA)).length === 0) {
     await detectAgents($).catch(() => undefined)
   }
@@ -4096,6 +4165,8 @@ export const register: Register = (on, options) => {
     if (e.agentId !== undefined) {
       return r
     }
+    // a prompt hook may have turned a mode on or off during the turn
+    void scanHookModes($).catch(() => undefined)
     const h = await getJob($)
     if (h === null) {
       return r
