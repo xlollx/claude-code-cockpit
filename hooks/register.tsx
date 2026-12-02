@@ -1984,7 +1984,14 @@ function delegateBrief(installed: AgentId[], auto: AgentId[]) {
     `Delegation (cockpit mod): other coding agents installed here: ${autoLine(installed, auto)}. ` +
     'Use the tool mcp__cockpit__delegate. ' +
     (on.length > 0
-      ? `On your own, delegate only easy, bulky READ-ONLY work (searching or reading many files or logs, summarizing docs) to: ${on.map(x => AGENTS[x].label).join(', ')}. `
+      ? `Auto delegation is ON for: ${on.map(x => AGENTS[x].label).join(', ')}. The person wants it used, so delegate on your own, ` +
+        'with wait=false, whenever a READ-ONLY job is bulky: searching or reading more than about 10 files, a log or dump ' +
+        'over about 200 KB, sweeping a codebase, summarizing long docs, or a second opinion from another model family. ' +
+        'Do it instead of a read-only search/summary subagent of your own (Explore, or a cheap-model Agent for grep and ' +
+        'summaries) and instead of reading it all into this context; keep doing the rest meanwhile. Keep it yourself only ' +
+        'when the result must be right first time and is cheap to get, when the files hold secrets or personal data, or ' +
+        'when it is a decision. ' +
+        (on.length > 1 ? `Spread the work: one task per agent, in parallel, ${on.map(x => AGENTS[x].label).join(' / ')}. ` : '')
       : 'Do not delegate on your own; only when the person asks. ') +
     'When the person explicitly asks to delegate a task to one of them, do it even if it is off, hard tasks included, ' +
     'with the model they name (model parameter) and mode "write" when the task changes files: it then works in a ' +
@@ -2006,6 +2013,11 @@ async function briefClaude($: EngineInterface) {
   await $.session
     .append({ message: { type: 'user', content: [{ type: 'text', text: `${DELEGATE_TAG} ${delegateBrief(installed, await read($, delegateAuto))}${installed.includes('opencode') && (await read($, localA)).length > 0 ? ` ${localBrief(await read($, localA))}` : ''}` }] } })
     .catch(() => undefined)
+}
+
+// a compaction summarizes the note away: told again right after it
+function rebriefAfterCompact($: EngineInterface) {
+  $.clock.after(300, () => void briefClaude($).catch(() => undefined))
 }
 
 async function toggleAuto($: EngineInterface, id: AgentId) {
@@ -3926,6 +3938,14 @@ async function restoreSaved($: EngineInterface) {
 
 export const register: Register = (on, options) => {
   applyOptions(options)
+
+  on('session.compact', async ($, e, next) => {
+    const r = await next(e)
+    if (e.agentId === undefined && e.trigger !== 'precompute' && !('skip' in r)) {
+      rebriefAfterCompact($)
+    }
+    return r
+  })
 
   on('session.end', async ($, e, next) => {
     const r = await next(e)
