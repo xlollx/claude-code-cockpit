@@ -19,7 +19,7 @@ Paste [`extras/windows-terminal-ember-dark.json`](../../extras/windows-terminal-
 
 ## Light terminals
 
-Set the mod option `palette` to `light`, in `/config` (cockpit's rows) or in `settings.json` under `pluginConfigs.cockpit.options`.
+With the default `palette` `auto`, the panel turns light by itself when `/theme` is set to a light theme. To force it, set the mod option `palette` to `light`, in `/config` (cockpit's rows) or in `settings.json` under `pluginConfigs.cockpit.options`.
 
 ## Updating cockpit from PowerShell
 

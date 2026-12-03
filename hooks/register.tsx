@@ -1341,7 +1341,7 @@ let PIPES_MAX = 4
 let PIPES_ALL = false
 let LOCAL_BASES: string[] = []
 let PALETTE = 'dark'
-const THEMES = ['dark', 'light', 'nord', 'high-contrast', 'colorblind'] as const
+const THEMES = ['auto', 'dark', 'light', 'nord', 'high-contrast', 'colorblind'] as const
 // Claude Code's own theme (/theme). The mod cannot set the text colour, only backgrounds: text
 // without a colour of its own keeps the terminal's, white on a dark terminal, so the light palette
 // only reads on a light one. With a dark theme it is left out of the picker and warned about
@@ -1354,6 +1354,29 @@ async function readCcTheme($: EngineInterface) {
   }
 }
 const darkTerminal = () => CC_THEME.startsWith('dark')
+// the palette that matches /theme, for the auto palette: light themes get the light one,
+// the dark colour-blind theme the Okabe-Ito one, everything else dark
+const ccPalette = (): keyof typeof PALETTES =>
+  CC_THEME.startsWith('light') ? 'light' : CC_THEME.includes('daltoni') ? 'colorblind' : 'dark'
+function applyPalette() {
+  const pal = PALETTES[PALETTE === 'auto' ? ccPalette() : (PALETTE as keyof typeof PALETTES)]
+  ;({ PANE_BG, ACCENT, ACCENT_SOFT, BLUE, VIOLET, PROD, USER_BG, CODE_BG, TOOL_BG, TOOL_BAR, CODE_BAR, TURN_RULE, HEAD_BG, ZEBRA_BG, TABLE_BORDER, HL_BG, HL_FG, CODE_INLINE, BAND_BG, CHIP_ORANGE, CHIP_BLUE, CHIP_VIOLET, CHIP_GREEN, GREEN } = pal)
+}
+// /theme changed: with the auto palette the panel follows it at once, frame and body alike
+async function followCcTheme($: EngineInterface, theme: string) {
+  if (theme === CC_THEME) {
+    return
+  }
+  CC_THEME = theme
+  if (PALETTE !== 'auto') {
+    return
+  }
+  applyPalette()
+  if (!COMPACT && (await read($, enabled)) !== false) {
+    await openPane($)
+  }
+  $.ui.invalidate('ui.render')
+}
 
 // the production pattern edited in the layout editor: checked, saved as the prodPattern option
 // (as /config does) and applied at once, so the red in Where you are follows without a reload
@@ -1409,9 +1432,9 @@ let OPTIONS: Readonly<Record<string, unknown>> = {}
 function applyOptions(options: Readonly<Record<string, unknown>>) {
   OPTIONS = options
   ATTACH_DIR = (typeof options.attachmentsFolder === 'string' ? attachFolder(options.attachmentsFolder) : null) ?? 'attachments'
-  PALETTE = String(options.palette ?? 'dark') in PALETTES ? String(options.palette ?? 'dark') : 'dark'
-  const pal = PALETTES[PALETTE as keyof typeof PALETTES]
-  ;({ PANE_BG, ACCENT, ACCENT_SOFT, BLUE, VIOLET, PROD, USER_BG, CODE_BG, TOOL_BG, TOOL_BAR, CODE_BAR, TURN_RULE, HEAD_BG, ZEBRA_BG, TABLE_BORDER, HL_BG, HL_FG, CODE_INLINE, BAND_BG, CHIP_ORANGE, CHIP_BLUE, CHIP_VIOLET, CHIP_GREEN, GREEN } = pal)
+  const pn = String(options.palette ?? 'auto')
+  PALETTE = pn in PALETTES ? pn : 'auto'
+  applyPalette()
   const width = Number(options.proseWidth)
   // 0 (default) = the whole chat width; 40 or more = wrap reply text at that column
   PROSE_MAX = Number.isFinite(width) && width >= 40 ? Math.round(width) : Number.POSITIVE_INFINITY
@@ -3962,10 +3985,22 @@ export const register: Register = (on, options) => {
     return r
   })
 
+  // the theme row changed from /config: the auto palette follows it at once (/theme itself is polled)
+  on('config.set', { key: 'theme' }, async ($, e, next) => {
+    const r = await next(e)
+    if (!('deny' in r && r.deny !== undefined)) {
+      await followCcTheme($, String(r.value ?? '')).catch(() => undefined)
+    }
+    return r
+  })
+
   on('session.start', async ($, e, next) => {
     // open the panel first, before any file, process or network read: it draws at once and
     // fills in as the answers below arrive (a slow pull request lookup never delays it)
     const isOn = (await $.store.get('enabled')) !== false
+    // the auto palette needs /theme before the first draw: a local read, no wait worth noting
+    await readCcTheme($)
+    applyPalette()
     COMPACT = (await $.store.get('compact')) === true
     if (isOn && OPEN_ON_START && !COMPACT) {
       void openPane($)
@@ -4000,6 +4035,16 @@ export const register: Register = (on, options) => {
         $.ui.toast('Windows Terminal: press "Terminal look" in the panel (or /cockpit-setup) for the recommended colours and real bold')
       }
     })()
+    // /theme does not pass through config.set: with the auto palette, look every 2 s (an in-process read)
+    $.clock.every(2_000, () => {
+      if (PALETTE !== 'auto') {
+        return
+      }
+      void (async () => {
+        const t = String((await $.config.list()).find(r => r.key === 'theme')?.value ?? '')
+        await followCcTheme($, t)
+      })().catch(() => undefined)
+    })
     // az account set / kubectl config use-context done outside here: recheck every 30 s
     $.clock.every(30_000, () => {
       void refreshPeers($)

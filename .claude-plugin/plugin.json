@@ -1,7 +1,7 @@
 {
   "name": "cockpit",
   "displayName": "Cockpit",
-  "version": "0.46.1",
+  "version": "0.47.0",
   "description": "Operational side panel and a more readable chat for Claude Code in the terminal, OpenCode-inspired look",
   "author": {
     "name": "xlollx",
@@ -14,15 +14,16 @@
     "palette": {
       "type": "string",
       "title": "Palette",
-      "description": "Colours: dark or light for the terminal background, or a theme: nord, high-contrast, colorblind (Okabe-Ito, no red/green pairs)",
+      "description": "Colours: auto follows /theme (dark, light or colorblind), or pick dark, light (light terminal background), nord, high-contrast, colorblind (Okabe-Ito, no red/green pairs)",
       "options": [
+        "auto",
         "dark",
         "light",
         "nord",
         "high-contrast",
         "colorblind"
       ],
-      "default": "dark"
+      "default": "auto"
     },
     "proseWidth": {
       "type": "number",

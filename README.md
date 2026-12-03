@@ -100,7 +100,7 @@ The panel sits on the right of the chat when the terminal is wide enough (about 
 - **`↻`**, at the top, refreshes every section at once (folder, Azure, kubectl, git, context, reminders, sessions, pull request, pipelines) instead of waiting for its timer; it shows `◌` while the answers come in. The compact bar has it too.
 - The panel opens at once with what is already known and fills in as the answers arrive: a slow GitHub or Azure DevOps lookup never delays it.
 - Sections with nothing to show (no PR, no pipelines, no reminders) stay hidden.
-- **`⚙ layout`**, at the top, opens the layout editor: `●`/`○` shows or hides a section, `↑`/`↓` moves it, `↺ reset` goes back to the default order, `density` (compact, normal, airy) sets the room around the text: side padding and blank lines between sections, since a terminal has a single font size; `✓ done` closes the editor. Order, hidden sections and density are remembered across sessions. The editor also switches the **theme** (`dark`, `light`, `nord`, `high-contrast`, `colorblind`): the panel and the chat change at once, and the choice is saved as the `palette` option.
+- **`⚙ layout`**, at the top, opens the layout editor: `●`/`○` shows or hides a section, `↑`/`↓` moves it, `↺ reset` goes back to the default order, `density` (compact, normal, airy) sets the room around the text: side padding and blank lines between sections, since a terminal has a single font size; `✓ done` closes the editor. Order, hidden sections and density are remembered across sessions. The editor also switches the **theme** (`auto`, `dark`, `light`, `nord`, `high-contrast`, `colorblind`; `auto` follows `/theme`): the panel and the chat change at once, and the choice is saved as the `palette` option.
 
   ![The layout editor: show, hide and move the panel sections](docs/layout.png)
 
@@ -306,7 +306,7 @@ Set them in `/config` (the plugin's rows) or in `settings.json` under `pluginCon
 
 | Option | Default | What it does |
 |---|---|---|
-| `palette` | `dark` | `light` for terminals with a light background, or a theme: `nord` (cool, muted), `high-contrast` (full colours on black), `colorblind` (Okabe-Ito colours, no red/green pairs; production stays vermilion) |
+| `palette` | `auto` | `auto` follows Claude Code's `/theme` once confirmed (light themes → `light`, dark colour-blind → `colorblind`, else `dark`); `dark`, `light` for terminals with a light background, or a theme: `nord` (cool, muted), `high-contrast` (full colours on black), `colorblind` (Okabe-Ito colours, no red/green pairs; production stays vermilion) |
 | `proseWidth` | `0` | wrap reply text at this column (40 or more, e.g. `100` for shorter lines); `0` uses the whole chat width |
 | `panelWidth` | `0` | columns of the side panel, 24 or more (e.g. `32` for a small, compact panel on a wide screen); `0` lets Claude Code decide. Dragging the panel edge by hand also works and wins |
 | `hiddenSections` | empty | panel sections to hide, comma separated: `search`, `sessions`, `pipelines`, `where`, `model`, `modes`, `context`, `pr`, `tasks`, `actions`, `delegation`, `writes`, `reminders`, `files` |
