@@ -1362,6 +1362,26 @@ function applyPalette() {
   const pal = PALETTES[PALETTE === 'auto' ? ccPalette() : (PALETTE as keyof typeof PALETTES)]
   ;({ PANE_BG, ACCENT, ACCENT_SOFT, BLUE, VIOLET, PROD, USER_BG, CODE_BG, TOOL_BG, TOOL_BAR, CODE_BAR, TURN_RULE, HEAD_BG, ZEBRA_BG, TABLE_BORDER, HL_BG, HL_FG, CODE_INLINE, BAND_BG, CHIP_ORANGE, CHIP_BLUE, CHIP_VIOLET, CHIP_GREEN, GREEN } = pal)
 }
+// /theme does not pass through config.set: with the auto palette, look every 2 s (an in-process
+// read). Started once per load of the mod, from session.start or the panel's first draw, since
+// session.start does not run again after /reload-plugins or an update
+let THEME_WATCH = false
+function watchTheme($: EngineInterface) {
+  if (THEME_WATCH) {
+    return
+  }
+  THEME_WATCH = true
+  const look = () =>
+    void (async () => {
+      if (PALETTE !== 'auto') {
+        return
+      }
+      const t = String((await $.config.list()).find(r => r.key === 'theme')?.value ?? '')
+      await followCcTheme($, t)
+    })().catch(() => undefined)
+  look()
+  $.clock.every(2_000, look)
+}
 // /theme changed: with the auto palette the panel follows it at once, frame and body alike
 async function followCcTheme($: EngineInterface, theme: string) {
   if (theme === CC_THEME) {
@@ -4035,16 +4055,7 @@ export const register: Register = (on, options) => {
         $.ui.toast('Windows Terminal: press "Terminal look" in the panel (or /cockpit-setup) for the recommended colours and real bold')
       }
     })()
-    // /theme does not pass through config.set: with the auto palette, look every 2 s (an in-process read)
-    $.clock.every(2_000, () => {
-      if (PALETTE !== 'auto') {
-        return
-      }
-      void (async () => {
-        const t = String((await $.config.list()).find(r => r.key === 'theme')?.value ?? '')
-        await followCcTheme($, t)
-      })().catch(() => undefined)
-    })
+    watchTheme($)
     // az account set / kubectl config use-context done outside here: recheck every 30 s
     $.clock.every(30_000, () => {
       void refreshPeers($)
@@ -4801,6 +4812,7 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    watchTheme($)
     const { Box, Button, Input, Markdown, Text } = $.ui.resolve(e)
     const u = await read($, usage)
     const eff = await read($, effort)
