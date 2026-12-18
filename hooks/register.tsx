@@ -1928,9 +1928,19 @@ async function agentExe($: EngineInterface, id: AgentId): Promise<string | undef
     return exe
   }
   const dir = exe.slice(0, exe.lastIndexOf('\\'))
-  const m = /"%dp0%\\([^"]+\.exe)"/i.exec((await readText($, exe)) ?? '')
-  const real = m?.[1] === undefined ? undefined : `${dir}\\${m[1]}`
-  return real !== undefined && (await $.fs.exists(real)) ? real : exe
+  // A shim for a JavaScript agent names node.exe ("IF EXIST "%dp0%\node.exe""), and where node
+  // sits next to the shims (nvm-windows) that file exists: it is the interpreter, not the agent,
+  // and started alone it gets the agent's flags as its own. Such a shim runs through cmd.exe
+  const shim = (await readText($, exe)) ?? ''
+  for (const m of shim.matchAll(/"%dp0%\\([^"]+\.exe)"/gi)) {
+    const rel = m[1]
+    if (rel === undefined || /(^|\\)node\.exe$/i.test(rel)) {
+      continue
+    }
+    const real = `${dir}\\${rel}`
+    return (await $.fs.exists(real)) ? real : exe
+  }
+  return exe
 }
 
 // argv for a .cmd that could not be resolved: through cmd.exe by its full path
