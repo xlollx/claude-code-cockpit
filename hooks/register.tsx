@@ -2261,10 +2261,13 @@ async function writeSpace($: EngineInterface, cwd: string, wtPath: string): Prom
   return { dir: cwd }
 }
 
-// why a run that exited with an error failed, when its JSON says (OpenCode's error event)
+// why a run that exited with an error failed, when its JSON says (OpenCode's error event).
+// When nothing useful was parsed (no JSON, an empty answer: a CLI that is not signed in prints
+// its reason on stderr only) undefined is returned, so the caller shows stderr instead
+const NOTHING_PARSED = ['no answer in the output', 'output is not JSON', 'empty answer']
 function failedWhy(id: AgentId, out: string): string | undefined {
   const e = delegateAnswer(id, out).error
-  return e === undefined || e === 'no answer in the output' ? undefined : e
+  return e === undefined || NOTHING_PARSED.includes(e) ? undefined : e
 }
 
 // the answer and token count out of each CLI's JSON
