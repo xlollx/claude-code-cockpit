@@ -1903,8 +1903,7 @@ const AGENTS: Record<AgentId, { label: string; bin: string }> = {
   grok: { label: 'Grok Build', bin: 'grok' },
 }
 const AGENT_IDS = Object.keys(AGENTS) as AgentId[]
-// Grok Build takes delegated tasks only: its docs give no way to open the interactive TUI with
-// a first prompt, so a handover cannot start it on the note
+// Grok Build takes delegated tasks only: a handover to its interactive TUI has not been tried
 const canHandover = (id: AgentId) => id !== 'grok'
 
 // The agent's executable. On Windows an npm shim (.cmd) is read for the real .exe it starts,
@@ -2116,13 +2115,15 @@ async function registerDelegate($: EngineInterface, installed: AgentId[]) {
 }
 
 // arguments of a headless run. The task is in a file: OpenCode, Codex and Gemini get it on stdin,
-// agy reads it from its workspace (the work folder is added), so no length or quoting limits.
+// agy reads it from its workspace (the work folder is added) and Grok Build takes it as
+// --prompt-file, so no length or quoting limits.
 // read: OpenCode's plan agent, agy --mode plan, Codex's read-only sandbox, Gemini's plan mode.
 // write: OpenCode's build agent, agy --mode accept-edits, Codex's workspace-write sandbox (writes
 // only in its folder), Gemini's auto_edit; none auto-approves what it would have to ask.
-// Grok Build has no headless plan mode: --permission-mode dontAsk denies, without asking, every
-// tool that has no allow rule, so read allows Read and Grep only and write adds Edit (no shell).
-// Its prompt is the value of -p (stdin is not documented), so like agy it reads the task file
+// Grok Build: a tool it may not use must be both left out of --tools and denied by a rule. A
+// tool that only lacks an allow rule ends the whole run ("a headless run cannot ask for
+// approval"), and without the MCPTool rule it reaches for the person's MCP servers instead.
+// read: read_file, grep and list_dir; write adds write and search_replace; never the shell
 function delegateArgs(id: AgentId, taskFile: string, workDir: string, title: string, write: boolean, model?: string, archived = true): string[] {
   if (id === 'opencode') {
     return ['run', '--agent', write ? 'build' : 'plan', '--format', 'json', ...(archived ? ['--archived'] : []), '--title', `delegate: ${title}`, ...(model !== undefined ? ['-m', model] : [])]
@@ -2132,10 +2133,12 @@ function delegateArgs(id: AgentId, taskFile: string, workDir: string, title: str
   }
   if (id === 'grok') {
     return [
-      '--no-auto-update', '--output-format', 'plain', '--permission-mode', 'dontAsk', '--allow', 'Read', '--allow', 'Grep',
-      ...(write ? ['--allow', 'Edit'] : []),
+      '--no-auto-update', '--output-format', 'json', '--permission-mode', 'dontAsk',
+      '--tools', `read_file,grep,list_dir${write ? ',write,search_replace' : ''}`,
+      '--allow', 'Read', '--allow', 'Grep', ...(write ? ['--allow', 'Write', '--allow', 'Edit'] : ['--deny', 'Write', '--deny', 'Edit']),
+      '--deny', 'Bash', '--deny', 'MCPTool',
       ...(model !== undefined ? ['-m', model] : []),
-      '-p', `Read the file ${taskFile} and do the task it describes: it is your whole assignment.`,
+      '--prompt-file', taskFile,
     ]
   }
   if (id === 'gemini') {
@@ -2164,11 +2167,11 @@ async function opencodeArchived($: EngineInterface, exe: string) {
 const MODEL_LISTS: Partial<Record<AgentId, string[]>> = {}
 const MODEL_LISTS_KEY: Partial<Record<AgentId, string>> = {}
 async function resolveModel($: EngineInterface, id: AgentId, exe: string, wanted: string): Promise<{ model?: string; error?: string }> {
-  // Codex and Gemini have no plain list to match against, and the format of `grok models` is not
-  // documented: the name goes as given (an id like gpt-5.5-codex, gemini-3-pro or grok-build),
+  // Codex and Gemini have no plain list to match against, and `grok models` prints a few ids in
+  // a bulleted list: the name goes as given (an id like gpt-5.5-codex, gemini-3-pro or grok-4.6),
   // and a wrong one comes back as the run's error
   if (id === 'codex' || id === 'gemini' || id === 'grok') {
-    const eg = id === 'codex' ? 'gpt-5.5-codex' : id === 'gemini' ? 'gemini-3-pro' : 'grok-build'
+    const eg = id === 'codex' ? 'gpt-5.5-codex' : id === 'gemini' ? 'gemini-3-pro' : 'grok-4.6'
     return /^[\w.:/-]{1,80}$/.test(wanted) ? { model: wanted } : { error: `give ${AGENTS[id].label} an exact model id (like ${eg}), not "${wanted}"` }
   }
   // the list is kept for the local providers it was read with: when local servers appear (or go)
@@ -2312,9 +2315,18 @@ function delegateAnswer(id: AgentId, out: string): { text: string; tokens?: numb
     return text.trim() === '' ? { text: '', error: failed !== '' ? cut(failed, 200) : 'no answer in the output' } : { text, tokens }
   }
   if (id === 'grok') {
-    // plain output: stdout is the answer. The fields of its json format are not documented, so
-    // nothing is parsed and no token count is shown
-    return out.trim() === '' ? { text: '', error: 'no answer in the output' } : { text: out.trim() }
+    // one JSON object: result, usage.total_tokens, is_error. A run stopped half way (a tool
+    // that needed approval) still exits 0, with is_error and stopReason "cancelled"
+    try {
+      const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1)) as { result?: string; is_error?: boolean; stopReason?: string; usage?: { total_tokens?: number } }
+      const text = (j.result ?? '').trim()
+      if (j.is_error === true) {
+        return { text: '', error: `stopped (${j.stopReason ?? 'error'})${text !== '' ? `: ${cut(text, 200)}` : ''}` }
+      }
+      return text === '' ? { text: '', error: 'empty answer' } : { text, tokens: j.usage?.total_tokens }
+    } catch {
+      return { text: '', error: 'output is not JSON' }
+    }
   }
   if (id === 'gemini') {
     // one pretty-printed JSON object: response, stats.models.<name>.tokens.total, or error

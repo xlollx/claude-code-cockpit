@@ -18,7 +18,7 @@ Say it in your own words. Examples:
 - "delegate to OpenCode: find every place we call the payments API and list file:line";
 - "ask Antigravity for a second opinion on this plan";
 - "delegate this to OpenCode with deepseek v4.1". The name is matched against the agent's model list. If it fits several models, Claude shows the candidates and picks one or asks you.
-- "ask Codex with gpt-5.5-codex to review this module" or "Gemini CLI with gemini-3-pro". Codex and Gemini CLI have no model list to match against, so give the exact id. The same goes for Grok Build ("Grok Build with grok-build"): the output of `grok models` is not documented, so the mod does not match against it.
+- "ask Codex with gpt-5.5-codex to review this module" or "Gemini CLI with gemini-3-pro". Codex and Gemini CLI have no model list to match against, so give the exact id. The same goes for Grok Build ("Grok Build with grok-4.6"): `grok models` lists its ids.
 - "have OpenCode write the boilerplate for the five new modules". This is **write mode**, see below.
 
 ## What happens
@@ -38,20 +38,25 @@ With `wait: true` Claude waits for the answer in the same call, up to 10 minutes
 | Antigravity | `agy --mode plan` | `--mode accept-edits` |
 | Codex | `codex exec -s read-only --ephemeral` | `-s workspace-write` (writes only in its folder) |
 | Gemini CLI | `gemini --approval-mode plan` | `--approval-mode auto_edit` |
-| Grok Build | `grok --permission-mode dontAsk --allow Read --allow Grep` | adds `--allow Edit` |
+| Grok Build | `grok --permission-mode dontAsk --tools read_file,grep,list_dir` | adds `write,search_replace` |
 
 None of them auto-approves an action it would have to ask about: headless, it is denied.
 
 ## Grok Build
 
-Grok Build has no plan mode for a headless run, so the mod uses its permission rules. `--permission-mode dontAsk` denies, without asking, every tool that has no allow rule. A read-only task allows `Read` and `Grep`; write mode adds `Edit`. The shell, the web tools and MCP tools are never allowed, so a delegated Grok Build cannot run a command.
+The mod gives Grok Build only the tools the task needs and denies the rest by rule:
+
+- **read-only**: `--tools read_file,grep,list_dir`, with `--allow Read --allow Grep` and `--deny Write --deny Edit --deny Bash --deny MCPTool`;
+- **write mode**: `--tools` adds `write,search_replace`, and `Write` and `Edit` are allowed; `Bash` and `MCPTool` stay denied.
+
+Both halves are needed. A tool that only lacks an allow rule ends the whole run ("a headless run cannot ask for approval"), and Grok Build reads the MCP servers of your other tools, so without the `MCPTool` rule it tries them when it has no shell. With the rules above a task that asks for a write or a command gets an answer that says it could not do it. The shell, the web tools and MCP tools are never available, so a delegated Grok Build cannot run a command.
 
 - **Sign in first**: `grok login`, or set `XAI_API_KEY`. A run that is not signed in fails, and the result file says why.
-- **The task** is passed as a file the agent is told to read: `grok -p` takes the prompt as its value, and a prompt on stdin is not documented.
-- **The answer** is the run's plain output (`--output-format plain`). The fields of its JSON output are not documented, so the result file shows no token count.
+- **The task** is passed as a file, with `--prompt-file`.
+- **The answer** is the `result` of the run's JSON output, with its token count. It holds everything the agent said during the run, its short notes between tools included.
 - **Sessions**: Grok Build saves every headless run as a session (`grok sessions list`); it has no flag to skip that.
 - **Updates**: the run passes `--no-auto-update`, so a delegated task never waits for an update check.
-- **No handover**: the Handover buttons do not list Grok Build. Its docs give no way to open the interactive TUI with a first prompt.
+- **No handover yet**: the Handover buttons do not list Grok Build.
 
 Cursor's CLI is not a separate agent here: its documentation (`cursor.com/docs/cli`) now redirects to Grok Build's, so `grok` is the command to install.
 

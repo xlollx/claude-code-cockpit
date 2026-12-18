@@ -17,8 +17,8 @@ Reading many files or logs fills Claude's context with material that a cheaper a
 - The agent starts **detached**. On Windows a hidden PowerShell runs `Start-Process` with stdin, stdout and stderr redirected to files, then writes the PID and the exit code. Elsewhere this is done with `nohup sh`. The files are in `<config dir>/delegations/work/`.
 - A poller built on `$.clock.after` reads the exit files. The jobs live in the session state, which survives reloads, and any hook of a new copy restarts the poller. When a job ends, the poller writes `<config dir>/delegations/<stamp>-<agent>.md`, cleans the work files, and wakes Claude with a short prompt.
 - With `wait: true` the hook waits on the exit file through a child process, which does not spend its budget.
-- **Read mode** is the default: OpenCode's `plan` agent, `agy --mode plan`, `codex exec -s read-only`, `gemini --approval-mode plan` and `grok --permission-mode dontAsk --allow Read --allow Grep` (Grok Build has no headless plan mode: every tool without an allow rule is denied), with a preamble that forbids changes. **Write mode** is used only when the person asks:
-  - OpenCode's `build` agent, `agy --mode accept-edits`, `codex exec -s workspace-write`, `gemini --approval-mode auto_edit` and, for Grok Build, one more rule, `--allow Edit` (still no shell);
+- **Read mode** is the default: OpenCode's `plan` agent, `agy --mode plan`, `codex exec -s read-only`, `gemini --approval-mode plan` and `grok --permission-mode dontAsk --tools read_file,grep,list_dir` with deny rules for writes, the shell and MCP tools (a Grok Build tool that only lacks an allow rule ends the run, so it must be both removed and denied), with a preamble that forbids changes. **Write mode** is used only when the person asks:
+  - OpenCode's `build` agent, `agy --mode accept-edits`, `codex exec -s workspace-write`, `gemini --approval-mode auto_edit` and, for Grok Build, its `write` and `search_replace` tools (still no shell);
   - in a detached `git worktree` at `HEAD`, or in a new, empty folder outside git;
   - permission requests stay denied headless.
 
